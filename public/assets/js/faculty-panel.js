@@ -9,7 +9,7 @@
   let revision=Number(root.dataset.revision),editable=root.dataset.editable==='1',working=false,conflict=false;
   const records=new Map(JSON.parse(document.getElementById('fp-initial-records').textContent).map(r=>[String(r.id),r]));
   const queue=[],failed=[],base=root.dataset.url,token=document.getElementById('fp-token').value;
-  const saveStatus=document.getElementById('fp-save-status'),errorBox=document.getElementById('fp-save-error'),search=document.getElementById('fp-search'),filter=document.getElementById('fp-status-filter');
+  const saveStatus=document.getElementById('fp-save-status'),errorBox=document.getElementById('fp-save-error'),search=document.getElementById('fp-search'),filter=document.getElementById('fp-status-filter'),branch=document.getElementById('fp-branch-filter');
   const card=id=>document.getElementById('fp-student-'+id);
   const fieldKey=input=>input.dataset.ufmSerial||'remarks';
   const fields='[data-remarks], [data-ufm-serial]';
@@ -37,11 +37,13 @@
   const showError=(message,isConflict=false)=>{conflict=isConflict;errorBox.hidden=false;errorBox.querySelector('span').textContent=message;document.getElementById('fp-retry').hidden=isConflict;controls();};
   const matches=r=>{
     const term=search.value.toLowerCase().trim(),wanted=filter.value;
-    return (!term||card(r.id).dataset.search.includes(term))&&(!wanted||r.status===wanted||(wanted==='exceptions'&&!['unmarked','present','absent'].includes(r.status)));
+    return (!branch?.value||r.programme_code===branch.value)&&(!term||card(r.id).dataset.search.includes(term))&&(!wanted||r.status===wanted||(wanted==='exceptions'&&!['unmarked','present','absent'].includes(r.status)));
   };
   const applyFilters=()=>{
     let shown=0;for(const r of records.values()){const visible=matches(r);card(r.id).hidden=!visible;if(visible)shown++;const seat=root.querySelector(`[data-seat-record="${r.id}"]`);if(seat)seat.style.opacity=visible?'1':'.3';}
     document.getElementById('fp-student-empty').hidden=shown>0;
+    const count=document.getElementById('fp-filter-count');
+    if(count)count.textContent='Showing '+shown+' of '+records.size+' students. Submission covers the whole room.';
   };
   const render=()=>{
     const counts={present:0,absent:0,unmarked:0,exceptions:0};const review=document.getElementById('fp-review-list');review.replaceChildren();
@@ -149,9 +151,10 @@
     try{await snapshot(true);}catch(e){showError(e.message,true);}
   });
   search.addEventListener('input',applyFilters);filter.addEventListener('change',applyFilters);
+  branch?.addEventListener('change',applyFilters);
   const view=name=>{document.getElementById('fp-layout').hidden=name!=='layout';document.getElementById('fp-records').hidden=name!=='list';root.querySelectorAll('[data-room-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.roomView===name)));};
   root.querySelectorAll('[data-room-view]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.roomView)));
-  root.querySelectorAll('[data-seat-record]').forEach(b=>b.addEventListener('click',()=>{search.value='';filter.value='';applyFilters();view('list');card(b.dataset.seatRecord).scrollIntoView({block:'center',behavior:'auto'});card(b.dataset.seatRecord).focus({preventScroll:true});}));
+  root.querySelectorAll('[data-seat-record]').forEach(b=>b.addEventListener('click',()=>{search.value='';filter.value='';if(branch)branch.value='';applyFilters();view('list');card(b.dataset.seatRecord).scrollIntoView({block:'center',behavior:'auto'});card(b.dataset.seatRecord).focus({preventScroll:true});}));
   document.getElementById('fp-submit-form').addEventListener('submit',event=>{
     if(!clean()){event.preventDefault();showError('Finish saving or resolve pending changes before submitting.');return;}
     const missing=[...records.values()].filter(r=>r.status==='unmarked');
@@ -160,10 +163,10 @@
   });
   let printFilters=null;
   root.querySelectorAll('[data-print]').forEach(b=>b.addEventListener('click',()=>{
-    printFilters={search:search.value,filter:filter.value};search.value='';filter.value='';applyFilters();view('list');
+    printFilters={search:search.value,filter:filter.value,branch:branch?.value||''};search.value='';filter.value='';if(branch)branch.value='';applyFilters();view('list');
     root.dataset.printMode=b.dataset.print;window.print();
   }));
-  addEventListener('afterprint',()=>{delete root.dataset.printMode;if(printFilters){search.value=printFilters.search;filter.value=printFilters.filter;applyFilters();printFilters=null;}});
+  addEventListener('afterprint',()=>{delete root.dataset.printMode;if(printFilters){search.value=printFilters.search;filter.value=printFilters.filter;if(branch)branch.value=printFilters.branch;applyFilters();printFilters=null;}});
   addEventListener('beforeunload',event=>{if(!clean()){event.preventDefault();event.returnValue='';}});
   setInterval(()=>snapshot().catch(e=>{if(clean())saveStatus.textContent='Live refresh unavailable: '+e.message;}),15000);
   addEventListener('online',()=>{if(failed.length&&!conflict)saveStatus.textContent='Connection restored. Use Retry save to send pending changes.';});
