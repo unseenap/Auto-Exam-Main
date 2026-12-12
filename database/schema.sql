@@ -8,7 +8,7 @@ USE gbu_exam_operations;
 -- Compatible with MariaDB 10.4+ and MySQL 8+ using an utf8mb4 database.
 -- Design domains: identity, academic masters, people, rooms, examination
 -- planning, seating, operations, imports, audit and system configuration.
--- Includes all 47 current tables. Existing installations should use the additive
+-- Includes all 48 current tables. Existing installations should use the additive
 -- upgrade scripts instead of reimporting this clean-install schema.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -474,6 +474,14 @@ CREATE TABLE attendance (
   CONSTRAINT fk_attendance_student FOREIGN KEY (student_id) REFERENCES students(id),
   CONSTRAINT fk_attendance_marker FOREIGN KEY (marked_by) REFERENCES users(id),
   CONSTRAINT fk_attendance_corrector FOREIGN KEY (corrected_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+-- Keep this UFM copy-serial table synchronized with attendance-ufm.sql.
+CREATE TABLE IF NOT EXISTS attendance_ufm (
+ attendance_id BIGINT UNSIGNED PRIMARY KEY,
+ first_copy_serial VARCHAR(64) NOT NULL DEFAULT '',
+ second_copy_serial VARCHAR(64) NOT NULL DEFAULT '',
+ CONSTRAINT fk_ufm_attendance FOREIGN KEY(attendance_id) REFERENCES attendance(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE replacement_requests (

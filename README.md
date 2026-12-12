@@ -415,7 +415,7 @@ Lateral-entry roll codes replace `U` with `L`: `LCS` belongs to `UCS`, `LAI` to 
 
 ### Curriculum
 
-Courses are associated with an exact programme batch, semester and section using a subject code, name and category. Use section `ALL` for subjects taken by the complete batch, or values such as `A` and `B` for section-specific papers. Automatic scheduling reads only the curriculum for batches assigned to the examination cycle and creates separate cohort rows for each batch/semester/section. The canonical seed currently provides **212 unique courses**, including **127 UCS curriculum mappings** across eight semesters; the standalone B.Tech CSE import fixture contains 94 valid curriculum rows and one intentionally rejected blank row.
+Courses are associated with an exact programme batch, semester and section using a subject code, name and category. Use section `ALL` for subjects taken by the complete batch, or values such as `A` and `B` for section-specific papers. Automatic scheduling reads only the curriculum for batches assigned to the examination cycle and creates separate cohort rows for each batch/semester/section. The canonical seed currently provides **680 unique courses** and **3,142 batch/semester/section curriculum mappings**, covering the live academic catalogue plus preserved historical entries; the standalone B.Tech CSE import fixture contains 94 valid curriculum rows and one intentionally rejected blank row.
 
 Regular-cycle semester progression is derived from the cycle's academic session and date. Odd-session examinations select the odd semester for the batch's study year and even-session examinations select the even semester. Programme duration defines when a batch is complete.
 
@@ -435,7 +435,7 @@ Each room defines rows, columns and either `row_major` or `column_major` allocat
 
 ## Database design
 
-The current schema contains **47 tables** grouped into these domains:
+The current schema contains **48 tables** grouped into these domains:
 
 | Domain | Principal tables |
 |---|---|
@@ -445,14 +445,14 @@ The current schema contains **47 tables** grouped into these domains:
 | Physical infrastructure | `rooms`, `room_seats` |
 | Examination planning | `exam_cycles`, `exam_cycle_batches`, `exam_shifts`, `exam_calendar_dates`, `examinations`, `examination_cohorts`, `exam_eligibility`, `scheduling_rules`, `scheduling_runs`, `scheduling_run_items`, `scheduling_conflicts` |
 | Seating | `seating_allocations`, `seating_assignments`, `seating_unallocated` |
-| Operations | `invigilation_allocations`, `attendance`, `replacement_requests` |
+| Operations | `invigilation_allocations`, `attendance`, `attendance_ufm`, `replacement_requests` |
 | Faculty portal | `faculty_user_links`, `faculty_duty_acknowledgments`, `faculty_room_sessions`, `faculty_correction_requests`, `faculty_availability_requests`, `faculty_portal_settings` |
 | Imports | `import_batches`, `import_rows`, `import_errors` |
 | Academic progression | `academic_rollover_settings`, `academic_rollover_runs`, `student_progression_controls`, `student_term_enrollments`, `student_course_registrations`, `student_academic_history` |
 
-The canonical sources are [`database/schema.sql`](database/schema.sql) and [`database/seed.sql`](database/seed.sql). These are the only SQL files required for a clean local installation: import the schema first and import the seed second. The schema creates and selects `gbu_exam_operations`, then defines all 47 tables, indexes and foreign keys, including academic progression and the faculty portal. The InfinityFree package builder automatically removes the local database-selection block when generating provider-compatible SQL files.
+The canonical sources are [`database/schema.sql`](database/schema.sql) and [`database/seed.sql`](database/seed.sql). These are the only SQL files required for a clean local installation: import the schema first and import the seed second. The schema creates and selects `gbu_exam_operations`, then defines all 48 tables, indexes and foreign keys, including academic progression and the faculty portal. The InfinityFree package builder automatically removes the local database-selection block when generating provider-compatible SQL files.
 
-The seed retains the 2023 curriculum as a historical baseline. Admission imports create other cohorts from roll admission years; curricula for newer cohorts must be supplied explicitly. Lateral rolls map to regular programmes and the previous year's class, without separate lateral programme seeds. Unverified roll codes require manual programme mapping. Rerunning the seed preserves existing batch statuses, academic calendar settings and faculty attendance windows.
+The full academic seed includes 24 programmes, 90 admission batches, 680 course masters and 3,142 curriculum mappings. It includes every live academic record captured on 12 December 2026 plus historical baseline-only entries. Canonical SOICT student codes are DCS, UVL, PCA and PCD; UCF remains separate from UCS. Historical LCS/LIT masters remain for compatibility, while new lateral rolls join their regular U-code programme and the preceding admission cohort. Rerunning the seed preserves existing master rows, edited curriculum metadata, batch statuses and operator settings. Real students, staff, accounts, examination cycles, attendance and seating are not seed data: preserve them using a full database backup. Generic PCS/UCF subject lists and actual specialisation assignments remain unconfirmed. See [database/README.md](database/README.md) for installation, upgrades and backup steps.
 
 ## Local installation
 

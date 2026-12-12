@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $base = dirname(__DIR__);
 require $base . '/app/Support/helpers.php';
 require $base . '/app/Foundation/Environment.php';
+require $base . '/app/Foundation/DatabaseSchema.php';
 App\Foundation\Environment::load($base . '/.env');
 $config = require $base . '/config/database.php';
 $password = $argv[2] ?? null;
@@ -19,7 +20,8 @@ $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$databaseName}` CHARACTER SET utf8mb
 $pdo->exec("USE `{$databaseName}`");
 $rolesTableExists = (bool) $pdo->query("SHOW TABLES LIKE 'roles'")->fetchColumn();
 if (!$rolesTableExists) {
-    $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql'));
+    $schema=App\Foundation\DatabaseSchema::forSelectedDatabase((string)file_get_contents(__DIR__.'/schema.sql'));
+    $pdo->exec($schema);
 }
 $pdo->exec((string) file_get_contents(__DIR__ . '/academic-rollover.sql'));
 $pdo->exec((string) file_get_contents(__DIR__ . '/faculty-portal.sql'));
