@@ -9,6 +9,31 @@
 -- Elective entries below are curriculum options. Scheduling a department-offered
 -- elective assigns that paper to the entire matching class without roll lists.
 
+-- BEGIN SOICT CANONICAL PROGRAMME CODES
+-- Student-roll identifiers are authoritative: UVL, PCA, PCD and DCS.
+-- Rename in place, preserving programme IDs and every foreign-key reference.
+-- A unique-key collision stops execution if both old and canonical records exist;
+-- resolve that duplicate explicitly rather than guessing a destructive merge.
+START TRANSACTION;
+UPDATE programmes SET code=CASE code
+ WHEN 'UEV' THEN 'UVL' WHEN 'MCA-AI' THEN 'PCA'
+ WHEN 'MCA-DS' THEN 'PCD' WHEN 'PHD-ICT' THEN 'DCS' END
+WHERE code IN ('UEV','MCA-AI','MCA-DS','PHD-ICT')
+ AND school_id=(SELECT id FROM schools WHERE code='ICT');
+UPDATE batches b JOIN programmes p ON p.id=b.programme_id
+SET b.label=CASE
+ WHEN p.code='UVL' AND b.label LIKE 'UEV %' THEN CONCAT('UVL',SUBSTRING(b.label,4))
+ WHEN p.code='PCA' AND b.label LIKE 'MCA-AI %' THEN CONCAT('PCA',SUBSTRING(b.label,7))
+ WHEN p.code='PCD' AND b.label LIKE 'MCA-DS %' THEN CONCAT('PCD',SUBSTRING(b.label,7))
+ WHEN p.code='DCS' AND b.label LIKE 'PHD-ICT %' THEN CONCAT('DCS',SUBSTRING(b.label,8))
+ ELSE b.label END
+WHERE (p.code='UVL' AND b.label LIKE 'UEV %')
+ OR (p.code='PCA' AND b.label LIKE 'MCA-AI %')
+ OR (p.code='PCD' AND b.label LIKE 'MCA-DS %')
+ OR (p.code='DCS' AND b.label LIKE 'PHD-ICT %');
+COMMIT;
+-- END SOICT CANONICAL PROGRAMME CODES
+
 INSERT INTO roles (code,name) VALUES
 ('admin','System Administrator'),
 ('faculty','Faculty / Invigilator'),
@@ -49,7 +74,7 @@ ON DUPLICATE KEY UPDATE school_id=VALUES(school_id),name=VALUES(name),level=VALU
 -- programme in RollNumberParser. They join the previous year's admission cohort.
 -- Do not create separate lateral programmes or batches. Existing legacy records
 -- are retained on seed reruns; their reassignment requires an explicit migration.
--- Unverified source codes such as UCF and PCD are not silently aliased here.
+-- UCF remains separate. PCA/PCD/DCS match the confirmed student roll codes.
 INSERT INTO programmes (school_id,code,name,level,duration_semesters,lateral_entry,legacy,status) SELECT id,'PCS','M.Tech Computer Science and Engineering','postgraduate',4,0,0,'active' FROM schools WHERE code='ICT'
 ON DUPLICATE KEY UPDATE school_id=VALUES(school_id),name=VALUES(name),level=VALUES(level),duration_semesters=VALUES(duration_semesters),lateral_entry=VALUES(lateral_entry),legacy=VALUES(legacy),status=VALUES(status);
 INSERT INTO programmes (school_id,code,name,level,duration_semesters,lateral_entry,legacy,status) SELECT id,'PCW','M.Tech CSE Working Professional','postgraduate',4,0,0,'active' FROM schools WHERE code='ICT'
@@ -688,7 +713,7 @@ INSERT IGNORE INTO faculty_portal_settings(id) VALUES(1);
 -- School of ICT: December 2026 academic master data for the dated CSV.
 -- Select the application database before running this repeatable additive script.
 -- Canonical upload: storage/datasets/ict-end-semester-december-2026.csv (314 rows).
--- Uses the existing UVL code for ECE VLSI, rather than the provisional UEV alias.
+-- Uses the existing UVL code for ECE VLSI, rather than the provisional UVL alias.
 -- Includes the user-confirmed UEA 2024-2028 semester-7 mapping and registration groups.
 -- CS310's shared title is corrected to Computer Networks, as approved.
 -- This file does not insert examinations, change students, or select an exam cycle.
@@ -706,9 +731,9 @@ CREATE TEMPORARY TABLE tmp_ict2026_programmes (
 INSERT INTO tmp_ict2026_programmes(code,name,level,duration_semesters) VALUES
 ('UVL','B.Tech ECE VLSI Design and Embedded Systems','undergraduate',8),
 ('UEA','B.Tech ECE Artificial Intelligence and Machine Learning','undergraduate',8),
-('MCA-AI','Master of Computer Applications (Artificial Intelligence)','postgraduate',4),
-('MCA-DS','Master of Computer Applications (Data Science)','postgraduate',4),
-('PHD-ICT','Ph.D Information and Communication Technology','doctoral',NULL);
+('PCA','Master of Computer Applications (Artificial Intelligence)','postgraduate',4),
+('PCD','Master of Computer Applications (Data Science)','postgraduate',4),
+('DCS','Ph.D Information and Communication Technology','doctoral',NULL);
 -- The existing ICT school is used; no guessed numeric IDs.
 INSERT INTO schools(code,name,short_name,status)
 SELECT 'ICT','School of Information and Communication Technology','ICT','active'
@@ -901,10 +926,10 @@ INSERT INTO tmp_ict2026_rows(programme_code,batch_label,start_year,end_year,seme
 ('ICS','ICS 2022-2027',2022,2027,9,'DS','CD635','Agentic AI','PG',5),
 ('ICS','ICS 2022-2027',2022,2027,9,'DS','CD649','Data Security','PG',5),
 ('ICS','ICS 2022-2027',2022,2027,9,'DS','CS621','Cloud and Edge Computing','PG',5),
-('PHD-ICT','PHD-ICT 2025',2025,NULL,1,'ALL','RPE601','Research Publication and Ethics','PG',1),
-('PHD-ICT','PHD-ICT 2025',2025,NULL,1,'ALL','RI760','Research Methodologies','PG',1),
-('PHD-ICT','PHD-ICT 2025',2025,NULL,1,'CS701','CS701','Artificial Intelligence Techniques','PG',1),
-('PHD-ICT','PHD-ICT 2025',2025,NULL,1,'CS703','CS703','Sensor Network & IoT','PG',1),
+('DCS','DCS 2025',2025,NULL,1,'ALL','RPE601','Research Publication and Ethics','PG',1),
+('DCS','DCS 2025',2025,NULL,1,'ALL','RI760','Research Methodologies','PG',1),
+('DCS','DCS 2025',2025,NULL,1,'CS701','CS701','Artificial Intelligence Techniques','PG',1),
+('DCS','DCS 2025',2025,NULL,1,'CS703','CS703','Sensor Network & IoT','PG',1),
 ('UEC','UEC 2026-2030',2026,2030,1,'ALL','ES101','Environmental Studies','UG',1),
 ('UEC','UEC 2026-2030',2026,2030,1,'ALL','EN101','English Proficiency','UG',1),
 ('UEC','UEC 2026-2030',2026,2030,1,'ALL','ICT101','Career Skills','UG',1),
@@ -1019,34 +1044,34 @@ INSERT INTO tmp_ict2026_rows(programme_code,batch_label,start_year,end_year,seme
 ('UCA','UCA 2024-2027',2024,2027,5,'ALL','BCA307','Computer Networks Fundamentals','UG',3),
 ('UCA','UCA 2024-2027',2024,2027,5,'ALL','BCA315','Fundamental of Cyber Security','UG',3),
 ('UCA','UCA 2024-2027',2024,2027,5,'ALL','BCA305','Basics of Computer Graphics','UG',3),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCB003','Introduction to Internet Technology','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCA103','Python Programming','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCA107','Software Engineering','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCA105','Discrete Mathematics','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCB007','Mathematical Foundation of Computer Science-I','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCA101','Object Oriented Programming','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCB001','Computer Fundamental and Programming','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MCB005','Fundamental of Operating Systems','PG',1),
-('MCA-AI','MCA-AI 2026-2028',2026,2028,1,'ALL','MAI101','Artificial Intelligence','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCB003','Introduction to Internet Technology','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCA103','Python Programming','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCA107','Software Engineering','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCA105','Discrete Mathematics','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCB007','Mathematical Foundation of Computer Science-I','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCA101','Object Oriented Programming','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCB001','Computer Fundamental and Programming','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MCB005','Fundamental of Operating Systems','PG',1),
-('MCA-DS','MCA-DS 2026-2028',2026,2028,1,'ALL','MDS101','Data Science','PG',1),
-('MCA-AI','MCA-AI 2025-2027',2025,2027,3,'ALL','MAI201','Deep Learning','PG',2),
-('MCA-AI','MCA-AI 2025-2027',2025,2027,3,'ALL','MCA201','Compiler Design','PG',2),
-('MCA-AI','MCA-AI 2025-2027',2025,2027,3,'ALL','MAI203','Agentic AI','PG',2),
-('MCA-AI','MCA-AI 2025-2027',2025,2027,3,'ALL','MAI205','Expert System Design','PG',2),
-('MCA-AI','MCA-AI 2025-2027',2025,2027,3,'ALL','MAI215','Prompt Engineering','PG',2),
-('MCA-DS','MCA-DS 2025-2027',2025,2027,3,'ALL','MDS201','Data Engineering','PG',2),
-('MCA-DS','MCA-DS 2025-2027',2025,2027,3,'ALL','MCA201','Compiler Design','PG',2),
-('MCA-DS','MCA-DS 2025-2027',2025,2027,3,'ALL','MDS203','R Programming','PG',2),
-('MCA-DS','MCA-DS 2025-2027',2025,2027,3,'ALL','MDS205','Data Privacy and Security','PG',2),
-('MCA-DS','MCA-DS 2025-2027',2025,2027,3,'ALL','MDS213','Information Retrieval Systems','PG',2);
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCB003','Introduction to Internet Technology','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCA103','Python Programming','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCA107','Software Engineering','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCA105','Discrete Mathematics','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCB007','Mathematical Foundation of Computer Science-I','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCA101','Object Oriented Programming','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCB001','Computer Fundamental and Programming','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MCB005','Fundamental of Operating Systems','PG',1),
+('PCA','PCA 2026-2028',2026,2028,1,'ALL','MAI101','Artificial Intelligence','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCB003','Introduction to Internet Technology','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCA103','Python Programming','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCA107','Software Engineering','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCA105','Discrete Mathematics','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCB007','Mathematical Foundation of Computer Science-I','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCA101','Object Oriented Programming','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCB001','Computer Fundamental and Programming','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MCB005','Fundamental of Operating Systems','PG',1),
+('PCD','PCD 2026-2028',2026,2028,1,'ALL','MDS101','Data Science','PG',1),
+('PCA','PCA 2025-2027',2025,2027,3,'ALL','MAI201','Deep Learning','PG',2),
+('PCA','PCA 2025-2027',2025,2027,3,'ALL','MCA201','Compiler Design','PG',2),
+('PCA','PCA 2025-2027',2025,2027,3,'ALL','MAI203','Agentic AI','PG',2),
+('PCA','PCA 2025-2027',2025,2027,3,'ALL','MAI205','Expert System Design','PG',2),
+('PCA','PCA 2025-2027',2025,2027,3,'ALL','MAI215','Prompt Engineering','PG',2),
+('PCD','PCD 2025-2027',2025,2027,3,'ALL','MDS201','Data Engineering','PG',2),
+('PCD','PCD 2025-2027',2025,2027,3,'ALL','MCA201','Compiler Design','PG',2),
+('PCD','PCD 2025-2027',2025,2027,3,'ALL','MDS203','R Programming','PG',2),
+('PCD','PCD 2025-2027',2025,2027,3,'ALL','MDS205','Data Privacy and Security','PG',2),
+('PCD','PCD 2025-2027',2025,2027,3,'ALL','MDS213','Information Retrieval Systems','PG',2);
 -- Add all missing batches exactly as referenced in the corrected CSV.
 INSERT INTO batches(programme_id,label,start_year,end_year,status)
 SELECT DISTINCT p.id,r.batch_label,r.start_year,r.end_year,'active'
@@ -1077,3 +1102,74 @@ COMMIT;
 DROP TEMPORARY TABLE tmp_ict2026_rows;
 DROP TEMPORARY TABLE tmp_ict2026_programmes;
 -- END ICT DECEMBER 2026 IMPORT MASTERS
+
+-- BEGIN SOICT STUDENT COHORT CURRICULA
+-- 28 requested batch-specific mappings from the December timetable, plus four
+-- PhD coursework mappings for the student's 2026 admission cohort.
+-- PCS remains generic PCS; UCF remains a separate programme. Their subject lists
+-- were not supplied in the timetable and are deliberately NOT invented.
+START TRANSACTION;
+INSERT INTO programmes(school_id,code,name,level,duration_semesters,status)
+SELECT id,'UCF','B.Tech Computer Science and Engineering (UCF)','undergraduate',8,'unverified'
+FROM schools WHERE code='ICT'
+ AND NOT EXISTS(SELECT 1 FROM programmes WHERE code='UCF');
+INSERT INTO batches(programme_id,label,start_year,end_year,status)
+SELECT p.id,'UCF 2022-2026',2022,2026,'active' FROM programmes p WHERE p.code='UCF'
+ AND NOT EXISTS(SELECT 1 FROM batches b WHERE b.programme_id=p.id AND b.label='UCF 2022-2026');
+DROP TEMPORARY TABLE IF EXISTS tmp_soict_student_curriculum;
+CREATE TEMPORARY TABLE tmp_soict_student_curriculum (
+ programme_code VARCHAR(30),batch_label VARCHAR(80),start_year SMALLINT,end_year SMALLINT NULL,
+ semester TINYINT,section VARCHAR(20),course_code VARCHAR(40),course_name VARCHAR(255),
+ course_level VARCHAR(2),course_year TINYINT
+) ENGINE=InnoDB;
+INSERT INTO tmp_soict_student_curriculum VALUES
+('UEA','UEA 2023-2027',2023,2027,7,'ALL','EA407','Hybrid Soft Computing Model','UG',4),
+('UEA','UEA 2023-2027',2023,2027,7,'ALL','EA403','Multimodal Data Processing','UG',4),
+('UEA','UEA 2023-2027',2023,2027,7,'ALL','EA405','AI Models and Pattern Recognition','UG',4),
+('UEA','UEA 2023-2027',2023,2027,7,'ALL','EA401','Wireless Technologies','UG',4),
+('UEA','UEA 2023-2027',2023,2027,7,'ALL','EA421','Reliability Engineering','UG',4),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','ECE201','Electronic Devices and Circuits','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','PM211','Myths and Facts in Mental Health','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','EE203','Electrical Engineering Materials & Nano','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','ECE205','Signals and Systems','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','ECE121','Emerging trends in ICT','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','ECE207','Network Theory','UG',2),
+('UEA','UEA 2024-2028',2024,2028,3,'ALL','ECE203','Electromagnetic Waves','UG',2),
+('UEC','UEC 2022-2026',2022,2026,7,'ALL','EC455','Mobile Communication','UG',4),
+('UEC','UEC 2022-2026',2022,2026,7,'ALL','EC423','Fiber Optic Communication','UG',4),
+('UEC','UEC 2022-2026',2022,2026,7,'ALL','EC425','VLSI Design','UG',4),
+('UEC','UEC 2022-2026',2022,2026,7,'ALL','EC421','Wireless Communication','UG',4),
+('UEC','UEC 2022-2026',2022,2026,7,'ALL','EC441','Electronic Switching Systems','UG',4),
+('UEC','UEC 2023-2027',2023,2027,5,'ALL','EC321','Digital Logic Design','UG',3),
+('UEC','UEC 2023-2027',2023,2027,5,'ALL','EC323','Digital Communication','UG',3),
+('UEC','UEC 2023-2027',2023,2027,5,'ALL','EC325','Antenna & Wave Propagation','UG',3),
+('UEC','UEC 2023-2027',2023,2027,5,'ALL','EC327','Control System','UG',3),
+('UEC','UEC 2023-2027',2023,2027,5,'ALL','EC343','Electronic Instrumentation and Measurements','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA301','PHP','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA319','Introduction to Multimedia System','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA303','Introduction to Compiler Design','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA307','Computer Networks Fundamentals','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA315','Fundamental of Cyber Security','UG',3),
+('UCA','UCA 2023-2026',2023,2026,5,'ALL','BCA305','Basics of Computer Graphics','UG',3),
+('DCS','DCS 2026',2026,NULL,1,'ALL','RPE601','Research Publication and Ethics','PG',1),
+('DCS','DCS 2026',2026,NULL,1,'ALL','RI760','Research Methodologies','PG',1),
+('DCS','DCS 2026',2026,NULL,1,'CS701','CS701','Artificial Intelligence Techniques','PG',1),
+('DCS','DCS 2026',2026,NULL,1,'CS703','CS703','Sensor Network & IoT','PG',1);
+
+INSERT INTO batches(programme_id,label,start_year,end_year,status)
+SELECT DISTINCT p.id,r.batch_label,r.start_year,r.end_year,'active'
+FROM tmp_soict_student_curriculum r JOIN programmes p ON p.code=r.programme_code
+LEFT JOIN batches b ON b.programme_id=p.id AND b.label=r.batch_label WHERE b.id IS NULL;
+INSERT INTO courses(code,name,status)
+SELECT DISTINCT r.course_code,r.course_name,'active' FROM tmp_soict_student_curriculum r
+LEFT JOIN courses c ON c.code=r.course_code WHERE c.id IS NULL;
+INSERT INTO programme_courses(programme_id,batch_id,course_id,semester,section,category,course_level,course_year)
+SELECT DISTINCT p.id,b.id,c.id,r.semester,r.section,'core',r.course_level,r.course_year
+FROM tmp_soict_student_curriculum r JOIN programmes p ON p.code=r.programme_code
+JOIN batches b ON b.programme_id=p.id AND b.label=r.batch_label
+JOIN courses c ON c.code=r.course_code
+LEFT JOIN programme_courses pc ON pc.programme_id=p.id AND pc.batch_id=b.id AND pc.course_id=c.id
+ AND pc.semester=r.semester AND pc.section=r.section WHERE pc.id IS NULL;
+COMMIT;
+DROP TEMPORARY TABLE tmp_soict_student_curriculum;
+-- END SOICT STUDENT COHORT CURRICULA
